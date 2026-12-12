@@ -7,27 +7,27 @@
 const float LAYER_BOTTOM[LAYER_COUNT] = float[](320.0, 448.0);
 const float LAYER_ALPHA[LAYER_COUNT] = float[](0.5, 0.25);
 
-const vec3 CELL_SIZE = vec3(12.0, 4.0, 12.0);
+const vec3 CELL_SIZE = vec3(12.0, 10.0, 12.0);
+const float STORY_ALPHA = 0.8;
+const float STORY_FADE_TOP = 0.8;
+
 const float PATTERN_BLOCKS = float(MASK_HEIGHT) * CELL_SIZE.z;
 const int MAX_STEPS = 160;
-const float FADE_START = 1500.0;
-const float FADE_END = 3000.0;
+const float FADE_START = 200;
+const float FADE_END = 1500.0;
 
-const float FACE_BOTTOM = 0.7;
-const float FACE_NORTH_SOUTH = 0.8;
-const float FACE_WEST_EAST = 0.9;
-
-float layer_alpha(int layer, float t) {
-    return LAYER_ALPHA[layer] * (1.0 - smoothstep(FADE_START, FADE_END, t));
+float face_alpha(int layer, float h, float t) {
+    float height = max(0.0, STORY_FADE_TOP - h / CELL_SIZE.y);
+    return LAYER_ALPHA[layer] * STORY_ALPHA * height * (1.0 - smoothstep(FADE_START, FADE_END, t));
 }
 
-vec2 trace_layer(int layer, vec3 rd) {
+float trace_layer(int layer, vec3 rd) {
     float bottom = LAYER_BOTTOM[layer];
     float camY = float(CameraBlockPos.y) - CameraOffset.y;
-    if (rd.y <= 0.0 || camY >= bottom) return vec2(0.0);
+    if (rd.y <= 0.0 || camY >= bottom) return 0.0;
     float tEnter = (bottom - camY) / rd.y;
-    if (tEnter > FADE_END) return vec2(0.0);
-    float tExit = min((bottom + CELL_SIZE.y - camY) / rd.y, FADE_END);
+    if (tEnter > FADE_END) return 0.0;
+    float tExit = min((bottom + CELL_SIZE.y * STORY_FADE_TOP - camY) / rd.y, FADE_END);
 
     vec2 dir = rd.xz / CELL_SIZE.xz;
     if (abs(dir.x) < 1e-6) dir.x = 1e-6;
@@ -43,31 +43,30 @@ vec2 trace_layer(int layer, vec3 rd) {
     vec2 tMax = tEnter + (vec2(cell) + max(vec2(stepDir), vec2(0.0)) - p) * invDir;
 
     float t = tEnter;
-    float shade = FACE_BOTTOM;
+    float remaining = 1.0;
+    bool inside = false;
     for (int i = 0; i < MAX_STEPS; i++) {
-        if (cloud_cell(layer, cell.x, cell.y)) return vec2(shade, t);
+        bool solid = cloud_cell(layer, cell.x, cell.y);
+        if (solid && !inside) remaining *= 1.0 - face_alpha(layer, camY + rd.y * t - bottom, t);
+        inside = solid;
         if (tMax.x < tMax.y) {
             t = tMax.x;
             tMax.x += tDelta.x;
             cell.x += stepDir.x;
-            shade = FACE_WEST_EAST;
         } else {
             t = tMax.y;
             tMax.y += tDelta.y;
             cell.y += stepDir.y;
-            shade = FACE_NORTH_SOUTH;
         }
         if (t > tExit) break;
     }
-    return vec2(0.0);
+    return 1.0 - remaining;
 }
 
 float cloud_transmittance(vec3 rd) {
     float remaining = 1.0;
     for (int i = 0; i < LAYER_COUNT; i++) {
-        vec2 hit = trace_layer(i, rd);
-        if (hit.x <= 0.0) continue;
-        remaining *= 1.0 - layer_alpha(i, hit.y);
+        remaining *= 1.0 - trace_layer(i, rd);
     }
     return remaining;
 }

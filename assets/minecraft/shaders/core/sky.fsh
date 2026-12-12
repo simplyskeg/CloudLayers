@@ -35,10 +35,9 @@ void main() {
     vec3 acc = vec3(0.0);
     float remaining = 1.0;
     for (int i = 0; i < LAYER_COUNT; i++) {
-        vec2 hit = trace_layer(i, rd);
-        if (hit.x <= 0.0) continue;
-        float alpha = layer_alpha(i, hit.y);
-        acc += remaining * alpha * tint * hit.x;
+        float alpha = trace_layer(i, rd);
+        if (alpha <= 0.0) continue;
+        acc += remaining * alpha * tint;
         remaining *= 1.0 - alpha;
         if (remaining <= 0.001) break;
     }
